@@ -14,5 +14,25 @@ class CategoryItem {
     required this.iconKey,
     this.imageUrl,
   });
+
+  factory CategoryItem.fromJson(Map<String, dynamic> json) {
+    return CategoryItem(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      badge: json['badge']?.toString(),
+      iconKey: json['iconKey']?.toString() ?? 'sparkles',
+      imageUrl: json['imageUrl']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'badge': badge,
+        'iconKey': iconKey,
+        'imageUrl': imageUrl,
+      };
 }
 

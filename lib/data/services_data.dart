@@ -2,24 +2,7 @@ import '../models/service_item.dart';
 import '../models/category_item.dart';
 import '../models/booking_item.dart';
 
-class BusinessInfo {
-  static const String name = 'Vaishnavi Beauty Services';
-  static const String shortName = 'Vaishnavi Beauty';
-  static const String leadArtist = 'Anusha';
-  static const String title = 'Certified Bridal Makeup Artist & Beautician';
-  static const String phone1 = '76808 16972';
-  static const String phone2 = '96184 09290';
-  static const String whatsappNumber = '917680816972';
-  static const String upiNumber = '9618409290';
-  static const String address =
-      'Flat No: 324, 2nd Block, KCR Double Bed Rooms, Bahadurpally, Hyderabad 500043';
-  static const String area = 'Bahadurpally, Hyderabad';
-  static const String operatingHours = '7:00 AM – 9:00 PM (All 7 Days)';
-  static const double rating = 4.94;
-  static const String totalBookings = '1,200+';
-  static const String experienceYears = '6+ Years';
-  static const String doorstepCoverage = '15 KM radius from Bahadurpally';
-}
+export '../core/constants/app_constants.dart' show BusinessInfo;
 
 final List<CategoryItem> kCategories = [
   const CategoryItem(
@@ -37,7 +20,7 @@ final List<CategoryItem> kCategories = [
     description: 'Flawless pleating, pinning & modern styling for all fabrics',
     iconKey: 'saree',
     imageUrl:
-        'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=400&q=80',
+        'https://res.cloudinary.com/rbfursmc/image/upload/v1795718474/vaishnavi-beauty/categories/kellzmyrsqno5l5cv0zp.jpg',
   ),
   const CategoryItem(
     id: 'makeup',
@@ -392,11 +375,15 @@ final List<BookingItem> kInitialBookings = [
     timeSlot: '10:00 AM - 12:00 PM',
     services: [
       BookingServiceLine(
-          title: 'Classic Box Pleats Saree Draping', price: 399, quantity: 1),
+        title: 'Classic Box Pleats Saree Draping',
+        price: 399,
+        quantity: 1,
+      ),
       BookingServiceLine(
-          title: 'Signature HD Muhurtham Bridal Makeup',
-          price: 4999,
-          quantity: 1),
+        title: 'Signature HD Muhurtham Bridal Makeup',
+        price: 4999,
+        quantity: 1,
+      ),
     ],
     totalAmount: 5398,
     status: BookingStatus.pending,
@@ -413,9 +400,10 @@ final List<BookingItem> kInitialBookings = [
     timeSlot: '02:00 PM - 04:00 PM',
     services: [
       BookingServiceLine(
-          title: 'Party Ready Trio (Makeup + Hair + Saree)',
-          price: 2799,
-          quantity: 1),
+        title: 'Party Ready Trio (Makeup + Hair + Saree)',
+        price: 2799,
+        quantity: 1,
+      ),
     ],
     totalAmount: 2799,
     status: BookingStatus.confirmed,
@@ -432,13 +420,15 @@ final List<BookingItem> kInitialBookings = [
     timeSlot: '08:00 AM - 10:00 AM',
     services: [
       BookingServiceLine(
-          title: 'South Indian Bridal Poola Jada & Braid',
-          price: 1499,
-          quantity: 1),
+        title: 'South Indian Bridal Poola Jada & Braid',
+        price: 1499,
+        quantity: 1,
+      ),
       BookingServiceLine(
-          title: 'South Indian Bridal Silk Saree Draping',
-          price: 599,
-          quantity: 1),
+        title: 'South Indian Bridal Silk Saree Draping',
+        price: 599,
+        quantity: 1,
+      ),
     ],
     totalAmount: 2098,
     status: BookingStatus.confirmed,
@@ -455,17 +445,18 @@ final List<BookingItem> kInitialBookings = [
     timeSlot: '04:00 PM - 06:00 PM',
     services: [
       BookingServiceLine(
-          title: 'Shahnaz Husain 24K Gold Radiance Facial',
-          price: 1299,
-          quantity: 1),
+        title: 'Shahnaz Husain 24K Gold Radiance Facial',
+        price: 1299,
+        quantity: 1,
+      ),
       BookingServiceLine(
-          title: 'Full Arms + Full Legs + Underarms Honey Wax',
-          price: 599,
-          quantity: 1),
+        title: 'Full Arms + Full Legs + Underarms Honey Wax',
+        price: 599,
+        quantity: 1,
+      ),
     ],
     totalAmount: 1898,
     status: BookingStatus.completed,
     createdAt: 'Yesterday',
   ),
 ];
-

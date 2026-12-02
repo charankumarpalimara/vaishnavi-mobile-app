@@ -1,28 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/service_item.dart';
 import '../models/booking_item.dart';
+import '../models/slot_availability.dart';
 import '../data/services_data.dart';
+import '../providers/bookings_provider.dart';
+import '../providers/navigation_provider.dart';
+import '../providers/services_provider.dart';
+import '../providers/slots_provider.dart';
 import '../services/auth_service.dart';
 import '../services/url_service.dart';
 import '../theme/app_theme.dart';
 
-class BookingScreen extends StatefulWidget {
+class BookingScreen extends ConsumerStatefulWidget {
+  final String? serviceId;
   final ServiceItem? initialService;
   final Function(BookingItem)? onBookingCreated;
 
-  const BookingScreen({super.key, this.initialService, this.onBookingCreated});
+  const BookingScreen({
+    super.key,
+    this.serviceId,
+    this.initialService,
+    this.onBookingCreated,
+  });
 
   @override
-  State<BookingScreen> createState() => _BookingScreenState();
+  ConsumerState<BookingScreen> createState() => _BookingScreenState();
 }
 
-class _BookingScreenState extends State<BookingScreen> {
+class _BookingScreenState extends ConsumerState<BookingScreen> {
   late ServiceItem _selectedService;
+  bool _isFetchingService = false;
+  bool _isSubmittingBooking = false;
   bool _isDoorstep = true;
   DateTime _selectedDate = DateTime.now();
-  String _selectedSlot = '10:00 AM';
+  String _selectedSlot = '';
+
+  final Map<String, DateAvailabilityItem> _availabilityByDate = {};
+  final Set<String> _loadedMonths = {};
+  bool _isLoadingSlots = false;
 
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -31,19 +49,24 @@ class _BookingScreenState extends State<BookingScreen> {
 
   bool _isEditingDetails = false;
 
-  final List<String> _timeSlots = [
-    '08:00 AM',
-    '10:00 AM',
-    '01:00 PM',
-    '02:30 PM',
-    '04:30 PM',
-    '06:30 PM',
-  ];
-
   @override
   void initState() {
     super.initState();
     _selectedService = widget.initialService ?? kServices.first;
+
+    final targetId = widget.serviceId ?? widget.initialService?.apiId;
+    if (targetId != null && targetId.isNotEmpty) {
+      Future.microtask(() => _fetchServiceDetails(targetId));
+    }
+
+    Future.microtask(() {
+      final now = DateTime.now();
+      _fetchMonthAvailability(now.month, now.year);
+      final twoWeeksLater = now.add(const Duration(days: 14));
+      if (twoWeeksLater.month != now.month || twoWeeksLater.year != now.year) {
+        _fetchMonthAvailability(twoWeeksLater.month, twoWeeksLater.year);
+      }
+    });
 
     final user = AuthService.instance.currentUser;
     if (user != null) {
@@ -60,6 +83,79 @@ class _BookingScreenState extends State<BookingScreen> {
       _addressController.text = 'Bahadurpally, Hyderabad';
       _isEditingDetails = true;
     }
+  }
+
+  Future<void> _fetchServiceDetails(String serviceId) async {
+    if (!mounted) return;
+    setState(() => _isFetchingService = true);
+    try {
+      final fetched = await ref
+          .read(servicesRepositoryProvider)
+          .getServiceById(serviceId);
+      if (fetched != null && mounted) {
+        setState(() => _selectedService = fetched);
+      }
+    } catch (_) {
+      // Keep initialService if network request fails
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingService = false);
+      }
+    }
+  }
+
+  String _monthKey(int month, int year) =>
+      '$year-${month.toString().padLeft(2, '0')}';
+
+  Future<void> _fetchMonthAvailability(int month, int year) async {
+    final key = _monthKey(month, year);
+    if (_loadedMonths.contains(key)) return;
+    _loadedMonths.add(key);
+
+    if (mounted) setState(() => _isLoadingSlots = true);
+    try {
+      final items = await ref
+          .read(slotsRepositoryProvider)
+          .getMonthlyAvailability(month: month, year: year);
+      if (!mounted) return;
+      setState(() {
+        for (final item in items) {
+          _availabilityByDate[item.date] = item;
+        }
+        _syncSelectedSlotForDate(_selectedDate);
+      });
+    } catch (_) {
+      _loadedMonths.remove(key);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingSlots = false);
+      }
+    }
+  }
+
+  void _syncSelectedSlotForDate(DateTime date) {
+    final dateStr = DateFormat('yyyy-MM-dd').format(date);
+    final dayInfo = _availabilityByDate[dateStr];
+    if (dayInfo == null || !dayInfo.isAvailable || dayInfo.slots.isEmpty) {
+      _selectedSlot = '';
+      return;
+    }
+
+    final stillValid = dayInfo.slots.any(
+      (s) => s.timeRange == _selectedSlot && s.isAvailable,
+    );
+    if (!stillValid) {
+      final firstOpen = dayInfo.slots.where((s) => s.isAvailable).toList();
+      _selectedSlot = firstOpen.isNotEmpty ? firstOpen.first.timeRange : '';
+    }
+  }
+
+  void _onDateSelected(DateTime date) {
+    setState(() {
+      _selectedDate = date;
+      _syncSelectedSlotForDate(date);
+    });
+    _fetchMonthAvailability(date.month, date.year);
   }
 
   @override
@@ -102,7 +198,7 @@ class _BookingScreenState extends State<BookingScreen> {
     );
 
     if (picked != null && mounted) {
-      setState(() => _selectedDate = picked);
+      _onDateSelected(picked);
     }
   }
 
@@ -158,87 +254,97 @@ class _BookingScreenState extends State<BookingScreen> {
                 ),
                 const Divider(height: 1, color: AppTheme.border),
                 Expanded(
-                  child: ListView.separated(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: kServices.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final item = kServices[index];
-                      final isSelected = item.id == _selectedService.id;
+                  child: Builder(
+                    builder: (context) {
+                      final apiServices = ref.read(servicesProvider);
+                      final pickerList = apiServices.isNotEmpty
+                          ? apiServices
+                          : kServices;
+                      return ListView.separated(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(16),
+                        itemCount: pickerList.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final item = pickerList[index];
+                          final isSelected = item.id == _selectedService.id;
 
-                      return InkWell(
-                        onTap: () {
-                          setState(() => _selectedService = item);
-                          Navigator.pop(ctx);
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppTheme.primaryLight
-                                : Colors.white,
+                          return InkWell(
+                            onTap: () {
+                              setState(() => _selectedService = item);
+                              Navigator.pop(ctx);
+                              _fetchServiceDetails(item.apiId);
+                            },
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected
-                                  ? AppTheme.primary
-                                  : AppTheme.border,
-                              width: isSelected ? 1.2 : 0.8,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppTheme.primaryLight
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? AppTheme.primary
+                                      : AppTheme.border,
+                                  width: isSelected ? 1.2 : 0.8,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: item.imageUrl != null
+                                        ? Image.network(
+                                            item.imageUrl!,
+                                            width: 50,
+                                            height: 50,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) =>
+                                                _buildFallbackThumbnail(40),
+                                          )
+                                        : _buildFallbackThumbnail(40),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.title,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppTheme.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${item.durationMinutes} mins • ${item.categoryName}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w400,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    '₹${item.price}',
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppTheme.primary,
+                                      fontFamily: 'serif',
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: item.imageUrl != null
-                                    ? Image.network(
-                                        item.imageUrl!,
-                                        width: 50,
-                                        height: 50,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            _buildFallbackThumbnail(40),
-                                      )
-                                    : _buildFallbackThumbnail(40),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.title,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${item.durationMinutes} mins • ${item.categoryName}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w400,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                '₹${item.price}',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.primary,
-                                  fontFamily: 'serif',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -251,7 +357,18 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  void _handleConfirmBooking() {
+  Future<void> _handleConfirmBooking() async {
+    if (_isSubmittingBooking) return;
+    if (_selectedSlot.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select an available date and time slot.'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+      return;
+    }
+
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
     final address = _addressController.text.trim();
@@ -287,19 +404,18 @@ class _BookingScreenState extends State<BookingScreen> {
       return;
     }
 
-    final bookingId =
-        'VB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    final dateIso = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final dateFormatted = DateFormat('EEE, d MMM yyyy').format(_selectedDate);
 
     final newBooking = BookingItem(
-      id: bookingId,
+      id: 'bk-${DateTime.now().millisecondsSinceEpoch}',
       clientName: name,
       phone: phone,
       serviceType: _isDoorstep
           ? ServiceDeliveryType.homeVisit
           : ServiceDeliveryType.studioVisit,
       address: _isDoorstep ? address : BusinessInfo.address,
-      date: dateFormatted,
+      date: dateIso,
       timeSlot: _selectedSlot,
       services: [
         BookingServiceLine(
@@ -314,20 +430,53 @@ class _BookingScreenState extends State<BookingScreen> {
       createdAt: DateTime.now().toIso8601String(),
     );
 
-    widget.onBookingCreated?.call(newBooking);
+    String bookingId = newBooking.id;
+    setState(() => _isSubmittingBooking = true);
 
-    // Prepare & launch WhatsApp message
-    final msg = UrlService.generateBookingWhatsAppMessage(
-      serviceTitle: _selectedService.title,
-      date: dateFormatted,
-      timeSlot: _selectedSlot,
-      clientName: name,
-      phone: phone,
-      address: _isDoorstep ? address : BusinessInfo.address,
-      isDoorstep: _isDoorstep,
-      notes: notes.isNotEmpty ? notes : null,
-    );
-    UrlService.openWhatsApp(message: msg);
+    try {
+      // Save booking via backend API & update Riverpod state
+      final createdBooking =
+          await ref.read(bookingsProvider.notifier).addBooking(newBooking);
+      bookingId = createdBooking.id;
+
+      if (!mounted) return;
+
+      // Refresh slot availability for this month so bookedCount updates
+      _loadedMonths.remove(_monthKey(_selectedDate.month, _selectedDate.year));
+      _fetchMonthAvailability(_selectedDate.month, _selectedDate.year);
+
+      ref.read(navigationProvider.notifier).navigateToBookings();
+      widget.onBookingCreated?.call(createdBooking);
+
+      // Prepare & launch WhatsApp message
+      final msg = UrlService.generateBookingWhatsAppMessage(
+        serviceTitle: _selectedService.title,
+        date: dateFormatted,
+        timeSlot: _selectedSlot,
+        clientName: name,
+        phone: phone,
+        address: _isDoorstep ? address : BusinessInfo.address,
+        isDoorstep: _isDoorstep,
+        notes: notes.isNotEmpty ? notes : null,
+      );
+      UrlService.openWhatsApp(message: msg);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmittingBooking = false);
+      }
+    }
+
+    if (!mounted) return;
 
     // Show Confirmation Dialog
     showDialog(
@@ -603,11 +752,20 @@ class _BookingScreenState extends State<BookingScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: _handleConfirmBooking,
-                  icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                  label: const Text(
-                    'Book via WhatsApp',
-                    style: TextStyle(
+                  onPressed: _isSubmittingBooking ? null : _handleConfirmBooking,
+                  icon: _isSubmittingBooking
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.chat_bubble_outline, size: 16),
+                  label: Text(
+                    _isSubmittingBooking ? 'Booking...' : 'Book via WhatsApp',
+                    style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -642,102 +800,212 @@ class _BookingScreenState extends State<BookingScreen> {
           width: 0.8,
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: _selectedService.imageUrl != null
-                ? Image.network(
-                    _selectedService.imageUrl!,
-                    width: 62,
-                    height: 62,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _buildFallbackThumbnail(62),
-                  )
-                : _buildFallbackThumbnail(62),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    _selectedService.categoryName.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w500,
-                      color: AppTheme.primary,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _selectedService.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textPrimary,
-                    fontFamily: 'serif',
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Row(
+          if (_isFetchingService) ...[
+            const ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(4)),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                color: AppTheme.primary,
+                backgroundColor: AppTheme.primaryLight,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: _selectedService.imageUrl != null
+                    ? Image.network(
+                        _selectedService.imageUrl!,
+                        width: 62,
+                        height: 62,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            _buildFallbackThumbnail(62),
+                      )
+                    : _buildFallbackThumbnail(62),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            _selectedService.categoryName.toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w500,
+                              color: AppTheme.primary,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                        if (_selectedService.badge != null &&
+                            _selectedService.badge!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.goldLight,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              _selectedService.badge!,
+                              style: const TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text(
-                      '₹${_selectedService.price}',
+                      _selectedService.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w500,
-                        color: AppTheme.primary,
+                        color: AppTheme.textPrimary,
+                        fontFamily: 'serif',
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '• ${_selectedService.durationMinutes} mins',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppTheme.textSecondary,
-                      ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        Text(
+                          '₹${_selectedService.price}',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.primary,
+                          ),
+                        ),
+                        if (_selectedService.originalPrice != null &&
+                            _selectedService.originalPrice! >
+                                _selectedService.price)
+                          Text(
+                            '₹${_selectedService.originalPrice}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textMuted,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        Text(
+                          '• ${_selectedService.durationMinutes} mins',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '• ★ ${_selectedService.rating.toStringAsFixed(1)} (${_selectedService.reviewsCount})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _showServicePicker,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  side: const BorderSide(color: AppTheme.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'Change',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: _showServicePicker,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              side: const BorderSide(color: AppTheme.border),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+          if (_selectedService.description.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _selectedService.description,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+                height: 1.4,
               ),
             ),
-            child: const Text(
-              'Change',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.primary,
-              ),
+          ],
+          if (_selectedService.inclusions.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Divider(height: 1, color: AppTheme.border),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 5,
+              children: _selectedService.inclusions
+                  .map(
+                    (inc) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 13,
+                          color: AppTheme.success,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            inc,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                  .toList(),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1164,6 +1432,10 @@ class _BookingScreenState extends State<BookingScreen> {
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (context, index) {
                 final date = days[index];
+                final dateKey = DateFormat('yyyy-MM-dd').format(date);
+                final dayAvailability = _availabilityByDate[dateKey];
+                final isDateUnavailable =
+                    dayAvailability != null && !dayAvailability.isAvailable;
                 final isSelected = _isSameDay(date, _selectedDate);
                 final isToday = _isSameDay(date, DateTime.now());
                 final dayLabel = isToday
@@ -1172,7 +1444,7 @@ class _BookingScreenState extends State<BookingScreen> {
                 final dayNumber = DateFormat('d').format(date);
 
                 return GestureDetector(
-                  onTap: () => setState(() => _selectedDate = date),
+                  onTap: () => _onDateSelected(date),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     width: 52,
@@ -1216,7 +1488,9 @@ class _BookingScreenState extends State<BookingScreen> {
                             fontWeight: FontWeight.w500,
                             color: isSelected
                                 ? Colors.white
-                                : AppTheme.textPrimary,
+                                : isDateUnavailable
+                                    ? AppTheme.textMuted
+                                    : AppTheme.textPrimary,
                           ),
                         ),
                       ],
@@ -1230,64 +1504,171 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(height: 14),
 
           // Time Slots Label
-          const Text(
-            'Select Arrival Time',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textPrimary,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Select Arrival Time',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              if (_isLoadingSlots)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: AppTheme.primary,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
 
-          // Time Slots Wrap
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _timeSlots.map((slot) {
-              final isSelected = _selectedSlot == slot;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedSlot = slot),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppTheme.primary
-                        : const Color(0xFFFAFAF9),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isSelected ? AppTheme.primary : AppTheme.border,
-                      width: isSelected ? 1.2 : 0.8,
+          // Dynamic Time Slots from /api/slots/availability
+          Builder(
+            builder: (context) {
+              final selectedKey =
+                  DateFormat('yyyy-MM-dd').format(_selectedDate);
+              final dayInfo = _availabilityByDate[selectedKey];
+
+              if (_isLoadingSlots && dayInfo == null) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Loading available slots...',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.textSecondary,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isSelected ? Icons.check : Icons.access_time,
-                        size: 11,
-                        color: isSelected ? Colors.white : AppTheme.textMuted,
+                );
+              }
+
+              if (dayInfo == null || dayInfo.slots.isEmpty) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAFAF9),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.border, width: 0.8),
+                  ),
+                  child: const Text(
+                    'No slots released for this date yet. Please select another date.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                );
+              }
+
+              if (dayInfo.isBlocked || !dayInfo.isStoreOpen) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.errorLight,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTheme.error.withValues(alpha: 0.25),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Text(
+                    dayInfo.isBlocked
+                        ? (dayInfo.blockReason?.isNotEmpty == true
+                            ? 'Unavailable: ${dayInfo.blockReason}'
+                            : 'This date is blocked for bookings.')
+                        : 'Salon is closed on ${dayInfo.dayOfWeek}.',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.error,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                );
+              }
+
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: dayInfo.slots.map((slot) {
+                  final isSelected = _selectedSlot == slot.timeRange;
+                  final canSelect = slot.isAvailable;
+
+                  return GestureDetector(
+                    onTap: canSelect
+                        ? () =>
+                            setState(() => _selectedSlot = slot.timeRange)
+                        : null,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        slot,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: isSelected
-                              ? Colors.white
-                              : AppTheme.textPrimary,
+                      decoration: BoxDecoration(
+                        color: !canSelect
+                            ? const Color(0xFFF3F4F6)
+                            : isSelected
+                                ? AppTheme.primary
+                                : const Color(0xFFFAFAF9),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: !canSelect
+                              ? AppTheme.border
+                              : isSelected
+                                  ? AppTheme.primary
+                                  : AppTheme.border,
+                          width: isSelected ? 1.2 : 0.8,
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            !canSelect
+                                ? Icons.block
+                                : isSelected
+                                    ? Icons.check
+                                    : Icons.access_time,
+                            size: 11,
+                            color: !canSelect
+                                ? AppTheme.textMuted
+                                : isSelected
+                                    ? Colors.white
+                                    : AppTheme.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            canSelect
+                                ? slot.timeRange
+                                : '${slot.timeRange} (Full)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: !canSelect
+                                  ? AppTheme.textMuted
+                                  : isSelected
+                                      ? Colors.white
+                                      : AppTheme.textPrimary,
+                              decoration: !canSelect
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
               );
-            }).toList(),
+            },
           ),
         ],
       ),

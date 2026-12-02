@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/services_data.dart';
 import '../models/user_model.dart';
 import '../models/booking_item.dart';
+import '../providers/auth_provider.dart';
+import '../providers/bookings_provider.dart';
+import '../providers/navigation_provider.dart';
 import '../services/auth_service.dart';
 import '../services/url_service.dart';
 import '../theme/app_theme.dart';
 import 'login_screen.dart';
+import 'account_details_screen.dart';
 import '../widgets/beauty_loader.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends ConsumerWidget {
   final List<BookingItem>? bookings;
   final VoidCallback? onViewBookingsTap;
   final VoidCallback? onBookNewTap;
@@ -76,559 +81,10 @@ class ProfileScreen extends StatelessWidget {
   // ---------------------------------------------------------------------------
 
   void _showEditProfileDialog(BuildContext context, UserModel user) {
-    final nameController = TextEditingController(text: user.name);
-    final phoneController = TextEditingController(text: user.phone);
-    final emailController = TextEditingController(text: user.email ?? '');
-    final addressController = TextEditingController(text: user.address ?? '');
-    final notesController = TextEditingController(text: user.notes ?? '');
-    String? selectedPhotoUrl = user.photoUrl;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (modalCtx, setModalState) {
-            return Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Container(
-                  padding: EdgeInsets.only(
-                    left: 20,
-                    right: 20,
-                    top: 20,
-                    bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black12,
-                        blurRadius: 16,
-                        offset: Offset(0, -4),
-                      ),
-                    ],
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Edit Profile Details',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.textPrimary,
-                                fontFamily: 'serif',
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close, size: 20),
-                              onPressed: () => Navigator.pop(ctx),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Profile Photo Uploader Section
-                        Center(
-                          child: Column(
-                            children: [
-                              Stack(
-                                alignment: Alignment.bottomRight,
-                                children: [
-                                  Container(
-                                    width: 76,
-                                    height: 76,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: AppTheme.primaryLight,
-                                      border: Border.all(
-                                        color: AppTheme.primary.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        width: 1.8,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppTheme.primary.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    alignment: Alignment.center,
-                                    child:
-                                        (selectedPhotoUrl != null &&
-                                            selectedPhotoUrl!.isNotEmpty)
-                                        ? ClipOval(
-                                            child: Image.network(
-                                              selectedPhotoUrl!,
-                                              width: 76,
-                                              height: 76,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) =>
-                                                  _buildInitialAvatar(
-                                                    nameController.text,
-                                                  ),
-                                            ),
-                                          )
-                                        : _buildInitialAvatar(
-                                            nameController.text,
-                                          ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: () {
-                                      _openPhotoPickerSheet(
-                                        context,
-                                        selectedPhotoUrl,
-                                        (newUrl) {
-                                          setModalState(
-                                            () => selectedPhotoUrl = newUrl,
-                                          );
-                                        },
-                                      );
-                                    },
-                                    child: Container(
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primary,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 2,
-                                        ),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Colors.black26,
-                                            blurRadius: 4,
-                                            offset: Offset(0, 1.5),
-                                          ),
-                                        ],
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const Icon(
-                                        Icons.camera_alt,
-                                        size: 14,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              TextButton.icon(
-                                onPressed: () {
-                                  _openPhotoPickerSheet(
-                                    context,
-                                    selectedPhotoUrl,
-                                    (newUrl) {
-                                      setModalState(
-                                        () => selectedPhotoUrl = newUrl,
-                                      );
-                                    },
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.photo_camera_outlined,
-                                  size: 14,
-                                  color: AppTheme.primary,
-                                ),
-                                label: Text(
-                                  selectedPhotoUrl != null
-                                      ? 'Change Profile Photo'
-                                      : 'Upload Profile Photo',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppTheme.primary,
-                                  ),
-                                ),
-                                style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 2,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: nameController,
-                          onChanged: (_) => setModalState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Full Name',
-                            prefixIcon: Icon(Icons.person_outline, size: 18),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: phoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Mobile Number',
-                            prefixIcon: Icon(Icons.phone_outlined, size: 18),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            prefixIcon: Icon(Icons.email_outlined, size: 18),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: addressController,
-                          decoration: const InputDecoration(
-                            labelText: 'Doorstep Address / Locality',
-                            prefixIcon: Icon(
-                              Icons.location_on_outlined,
-                              size: 18,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: notesController,
-                          maxLines: 2,
-                          decoration: const InputDecoration(
-                            labelText: 'Beauty & Styling Preferences',
-                            hintText:
-                                'e.g. Sensitive skin, box pleat drape preference',
-                            prefixIcon: Icon(Icons.notes_outlined, size: 18),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              await AuthService.instance.updateProfile(
-                                name: nameController.text.trim(),
-                                phone: phoneController.text.trim(),
-                                email: emailController.text.trim(),
-                                address: addressController.text.trim(),
-                                notes: notesController.text.trim(),
-                                photoUrl: selectedPhotoUrl,
-                              );
-                              if (ctx.mounted) {
-                                Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    backgroundColor: AppTheme.primary,
-                                    content: Text(
-                                      'Profile details saved successfully.',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w400,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                            child: const Text(
-                              'Save Changes',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildInitialAvatar(String name) {
-    final initial = name.trim().isNotEmpty
-        ? name.trim().substring(0, 1).toUpperCase()
-        : 'C';
-    return Text(
-      initial,
-      style: const TextStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.w500,
-        color: AppTheme.primary,
-        fontFamily: 'serif',
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AccountDetailsScreen(),
       ),
-    );
-  }
-
-  void _openPhotoPickerSheet(
-    BuildContext context,
-    String? currentUrl,
-    Function(String?) onPhotoSelected,
-  ) {
-    final urlController = TextEditingController(text: currentUrl ?? '');
-    final presetAvatars = [
-      {
-        'title': 'Bridal Glow',
-        'url':
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-      },
-      {
-        'title': 'Traditional',
-        'url':
-            'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
-      },
-      {
-        'title': 'Glam Salon',
-        'url':
-            'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
-      },
-      {
-        'title': 'Natural Chic',
-        'url':
-            'https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?auto=format&fit=crop&w=300&q=80',
-      },
-      {
-        'title': 'Celebration',
-        'url':
-            'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80',
-      },
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (pickerCtx) {
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Container(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(pickerCtx).viewInsets.bottom + 20,
-              ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 16,
-                    offset: Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Upload / Choose Profile Photo',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textPrimary,
-                            fontFamily: 'serif',
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(pickerCtx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Select a luxury client portrait or paste a direct web image link.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Curated Beauty Avatars',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 94,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: presetAvatars.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (ctx, idx) {
-                          final item = presetAvatars[idx];
-                          final url = item['url']!;
-                          final isSelected = currentUrl == url;
-                          return GestureDetector(
-                            onTap: () {
-                              onPhotoSelected(url);
-                              Navigator.pop(pickerCtx);
-                            },
-                            child: Column(
-                              children: [
-                                Container(
-                                  width: 60,
-                                  height: 60,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppTheme.primary
-                                          : Colors.black12,
-                                      width: isSelected ? 2.5 : 1,
-                                    ),
-                                    boxShadow: isSelected
-                                        ? [
-                                            BoxShadow(
-                                              color: AppTheme.primary
-                                                  .withValues(alpha: 0.25),
-                                              blurRadius: 6,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: ClipOval(
-                                    child: Image.network(
-                                      url,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          const Icon(Icons.person, size: 30),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  item['title']!,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w500
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? AppTheme.primary
-                                        : AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Or Paste Photo Web URL',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: urlController,
-                            decoration: const InputDecoration(
-                              hintText: 'https://example.com/photo.jpg',
-                              prefixIcon: Icon(Icons.link_outlined, size: 18),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: () {
-                            final input = urlController.text.trim();
-                            if (input.isNotEmpty) {
-                              onPhotoSelected(input);
-                              Navigator.pop(pickerCtx);
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 14,
-                            ),
-                          ),
-                          child: const Text('Apply'),
-                        ),
-                      ],
-                    ),
-                    if (currentUrl != null && currentUrl.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            onPhotoSelected(null);
-                            Navigator.pop(pickerCtx);
-                          },
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            size: 16,
-                            color: AppTheme.error,
-                          ),
-                          label: const Text(
-                            'Remove Photo (Use Letter Monogram)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppTheme.error,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: AppTheme.error.withValues(alpha: 0.3),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -828,6 +284,14 @@ class ProfileScreen extends StatelessWidget {
           },
         );
       },
+    );
+  }
+
+  void _showAccountSecuritySheet(BuildContext context, UserModel? user) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AccountDetailsScreen(),
+      ),
     );
   }
 
@@ -1314,11 +778,272 @@ class ProfileScreen extends StatelessWidget {
   // BUILD METHOD
   // ---------------------------------------------------------------------------
 
+  Widget _buildAuthBenefitRow(IconData icon, String text) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppTheme.primaryLight,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 16, color: AppTheme.primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUnauthenticatedView(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        title: const Text(
+          'My Profile',
+          style: TextStyle(
+            fontSize: 18.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPrimary,
+            fontFamily: 'serif',
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () => UrlService.callPhone(BusinessInfo.phone1),
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.phone_outlined,
+                size: 17,
+                color: AppTheme.primary,
+              ),
+            ),
+            tooltip: 'Call Artist Anusha',
+          ),
+          IconButton(
+            onPressed: UrlService.openWhatsApp,
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: const BoxDecoration(
+                color: Color(0xFFE8F8EE),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.chat_bubble_outline,
+                size: 17,
+                color: Color(0xFF25D366),
+              ),
+            ),
+            tooltip: 'WhatsApp Consultation',
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Luxury Lock / Profile Icon with glow
+                Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primary.withValues(alpha: 0.12),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppTheme.primary.withValues(alpha: 0.25),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 32,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // Title
+                const Text(
+                  'Log In First to Access Profile',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                    fontFamily: 'serif',
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Description
+                Text(
+                  'Sign in or register an account to view and manage your profile details, booked appointments, saved doorstep addresses, and member benefits.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: AppTheme.textMuted,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 26),
+
+                // Feature Highlights Card
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF7F5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildAuthBenefitRow(
+                        Icons.calendar_month_outlined,
+                        'Track upcoming & past appointments',
+                      ),
+                      const SizedBox(height: 12),
+                      _buildAuthBenefitRow(
+                        Icons.home_outlined,
+                        'Save doorstep service address',
+                      ),
+                      const SizedBox(height: 12),
+                      _buildAuthBenefitRow(
+                        Icons.discount_outlined,
+                        'Exclusive member & festival packages',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 26),
+
+                // Login / Register Button
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (loginCtx) => LoginScreen(
+                            onLoginSuccess: () => Navigator.of(loginCtx).pop(),
+                            onBrowseAsGuest: () => Navigator.of(loginCtx).pop(),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.login_rounded, size: 18),
+                    label: const Text(
+                      'Log In / Register Account',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // WhatsApp Consultation / Help link
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Need assistance? ',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: UrlService.openWhatsApp,
+                      child: const Text(
+                        'Chat on WhatsApp',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primary,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final isLoggedIn = AuthService.instance.isLoggedIn;
-    final user = AuthService.instance.currentUser;
-    final bookingCount = bookings?.length ?? 0;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoggedIn = ref.watch(isLoggedInProvider);
+    final user = ref.watch(currentUserProvider);
+
+    if (!isLoggedIn || user == null) {
+      return _buildUnauthenticatedView(context);
+    }
+
+    final List<BookingItem> bookingList =
+        bookings ?? ref.watch(bookingsProvider);
+    final bookingCount = bookingList.length;
+    final handleViewBookings =
+        onViewBookingsTap ??
+        () => ref.read(navigationProvider.notifier).navigateToBookings();
+    final handleBookNew =
+        onBookNewTap ??
+        () => ref.read(navigationProvider.notifier).navigateToServices();
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -1374,12 +1099,12 @@ class ProfileScreen extends StatelessWidget {
       ),
       body: BeautyRefreshIndicator(
         onRefresh: () async {
-          await Future.delayed(const Duration(milliseconds: 700));
+          await AuthService.instance.refreshProfile();
         },
         refreshMessage: 'Refreshing profile & preferences...',
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -1387,21 +1112,40 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. TOP PROFILE SECTION (User Profile or Guest Card)
-                  if (isLoggedIn && user != null)
-                    _buildLoggedInProfileCard(context, user)
-                  else
-                    _buildGuestProfileCard(context),
+                  // 1. TOP PROFILE SECTION
+                  _buildLoggedInProfileCard(context, user),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
 
-                  // 2. QUICK ACTION TABS / PILLS ROW (Bookings, Address, Transactions)
-                  _buildQuickActionTabs(context, user, bookingCount),
+                  // 2. ACCOUNT DETAILS & SECURITY (Full width, same design & width as "My Appointments & History")
+                  _buildCardGroup([
+                    _buildMenuTile(
+                      icon: Icons.shield_outlined,
+                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: const Color(0xFF2563EB),
+                      title: 'Account Details & Security',
+                      subtitle: 'Manage credentials, password & safety',
+                      badgeText: 'Protected',
+                      badgeColor: const Color(0xFFEFF6FF),
+                      badgeTextColor: const Color(0xFF2563EB),
+                      onTap: () => _showAccountSecuritySheet(context, user),
+                    ),
+                  ]),
+
+                  const SizedBox(height: 16),
+
+                  // 3. QUICK ACTION TABS / PILLS ROW (Bookings, Address, Transactions)
+                  _buildQuickActionTabs(
+                    context,
+                    user,
+                    bookingCount,
+                    handleViewBookings,
+                  ),
 
                   const SizedBox(height: 20),
 
                   // 3. LUXURY HIGHLIGHT BANNER
-                  _buildSignatureHighlightBanner(context),
+                  _buildSignatureHighlightBanner(context, handleBookNew),
 
                   const SizedBox(height: 22),
 
@@ -1421,7 +1165,7 @@ class ProfileScreen extends StatelessWidget {
                           : null,
                       badgeColor: AppTheme.primaryLight,
                       badgeTextColor: AppTheme.primary,
-                      onTap: onViewBookingsTap,
+                      onTap: handleViewBookings,
                     ),
                     // const Divider(
                     //   height: 1,
@@ -1452,7 +1196,7 @@ class ProfileScreen extends StatelessWidget {
                       iconColor: const Color(0xFFD97706),
                       title: 'Saved Doorstep Address',
                       subtitle:
-                          (user?.address != null && user!.address!.isNotEmpty)
+                          (user.address != null && user.address!.isNotEmpty)
                           ? user.address!
                           : 'Bahadurpally, Hyderabad (Tap to set)',
                       trailingWidget: Container(
@@ -1744,9 +1488,9 @@ class ProfileScreen extends StatelessWidget {
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => LoginScreen(
-                                onLoginSuccess: () => Navigator.pop(context),
-                                onBrowseAsGuest: () => Navigator.pop(context),
+                              builder: (loginCtx) => LoginScreen(
+                                onLoginSuccess: () => Navigator.of(loginCtx).pop(),
+                                onBrowseAsGuest: () => Navigator.of(loginCtx).pop(),
                               ),
                             ),
                           );
@@ -1828,7 +1572,7 @@ class ProfileScreen extends StatelessWidget {
                             width: 58,
                             height: 58,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Text(
+                            errorBuilder: (context, error, stackTrace) => Text(
                               initial,
                               style: const TextStyle(
                                 fontSize: 24,
@@ -1870,39 +1614,39 @@ class ProfileScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.successLight,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: AppTheme.success.withValues(alpha: 0.2),
-                                width: 0.6,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.check_circle,
-                                  size: 10,
-                                  color: AppTheme.success,
-                                ),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Verified',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppTheme.success,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          // Container(
+                          //   padding: const EdgeInsets.symmetric(
+                          //     horizontal: 6,
+                          //     vertical: 2,
+                          //   ),
+                          //   decoration: BoxDecoration(
+                          //     color: AppTheme.successLight,
+                          //     borderRadius: BorderRadius.circular(4),
+                          //     border: Border.all(
+                          //       color: AppTheme.success.withValues(alpha: 0.2),
+                          //       width: 0.6,
+                          //     ),
+                          //   ),
+                          //   child: const Row(
+                          //     mainAxisSize: MainAxisSize.min,
+                          //     children: [
+                          //       Icon(
+                          //         Icons.check_circle,
+                          //         size: 10,
+                          //         color: AppTheme.success,
+                          //       ),
+                          //       SizedBox(width: 3),
+                          //       Text(
+                          //         'Verified',
+                          //         style: TextStyle(
+                          //           fontSize: 9.5,
+                          //           fontWeight: FontWeight.w500,
+                          //           color: AppTheme.success,
+                          //         ),
+                          //       ),
+                          //     ],
+                          //   ),
+                          // ),
                         ],
                       ),
                       const SizedBox(height: 3),
@@ -2021,135 +1765,6 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildGuestProfileCard(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF0EDE9), width: 1.0),
-        boxShadow: _profileShadow,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.primaryLight,
-                    border: Border.all(
-                      color: AppTheme.primary.withValues(alpha: 0.25),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.1),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.person_outline,
-                    color: AppTheme.primary,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Welcome to Vaishnavi Beauty',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textPrimary,
-                          fontFamily: 'serif',
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Sign in to track visits, save addresses & bridal offers',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w400,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Feature perks row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _buildPerkTag(Icons.home_outlined, 'Doorstep Salon'),
-                _buildPerkTag(Icons.verified_outlined, '100% Sanitized'),
-                _buildPerkTag(Icons.payments_outlined, 'Pay After Visit'),
-              ],
-            ),
-
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => LoginScreen(
-                        onLoginSuccess: () => Navigator.pop(context),
-                        onBrowseAsGuest: () => Navigator.pop(context),
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Sign In / Register Account →'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPerkTag(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAF9),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFEFECE8), width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: AppTheme.primary),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w400,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // QUICK ACTION TABS (BOOKINGS, ADDRESS, PAYMENTS)
   // ---------------------------------------------------------------------------
@@ -2157,8 +1772,9 @@ class ProfileScreen extends StatelessWidget {
   Widget _buildQuickActionTabs(
     BuildContext context,
     UserModel? user,
-    int bookingCount,
-  ) {
+    int bookingCount, [
+    VoidCallback? onBookingsTap,
+  ]) {
     return Row(
       children: [
         // Tab 1: Bookings
@@ -2173,7 +1789,7 @@ class ProfileScreen extends StatelessWidget {
             iconColor: AppTheme.primary,
             bgColor: AppTheme.primaryLight,
             accentColor: AppTheme.primary,
-            onTap: onViewBookingsTap,
+            onTap: onBookingsTap ?? onViewBookingsTap,
           ),
         ),
         const SizedBox(width: 10),
@@ -2321,22 +1937,40 @@ class ProfileScreen extends StatelessWidget {
   // SIGNATURE HIGHLIGHT BANNER
   // ---------------------------------------------------------------------------
 
-  Widget _buildSignatureHighlightBanner(BuildContext context) {
+  Widget _buildSignatureHighlightBanner(
+    BuildContext context, [
+    VoidCallback? onServicesTap,
+  ]) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF064E3B), // Deep Emerald
+            Color(0xFF047857), // Forest Jade
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: AppTheme.goldAccent.withValues(alpha: 0.35),
+          color: const Color(0xFF6EE7B7).withValues(alpha: 0.35),
           width: 0.9,
         ),
-        boxShadow: _cardShadow,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF064E3B).withValues(alpha: 0.22),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onBookNewTap,
+          onTap: onServicesTap ?? onBookNewTap,
           borderRadius: BorderRadius.circular(16),
+          splashColor: Colors.white.withValues(alpha: 0.12),
+          highlightColor: Colors.white.withValues(alpha: 0.06),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -2345,10 +1979,10 @@ class ProfileScreen extends StatelessWidget {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: AppTheme.goldLight,
+                    color: Colors.white.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: AppTheme.goldAccent.withValues(alpha: 0.3),
+                      color: const Color(0xFF6EE7B7).withValues(alpha: 0.38),
                       width: 0.8,
                     ),
                   ),
@@ -2356,7 +1990,7 @@ class ProfileScreen extends StatelessWidget {
                   child: const Icon(
                     Icons.auto_awesome,
                     size: 20,
-                    color: AppTheme.primary,
+                    color: Color(0xFFA7F3D0),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2369,7 +2003,7 @@ class ProfileScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
-                          color: AppTheme.textPrimary,
+                          color: Colors.white,
                           fontFamily: 'serif',
                         ),
                       ),
@@ -2379,7 +2013,7 @@ class ProfileScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
-                          color: AppTheme.textSecondary,
+                          color: Color(0xFFD1FAE5),
                           height: 1.35,
                         ),
                       ),
@@ -2390,7 +2024,7 @@ class ProfileScreen extends StatelessWidget {
                 const Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 13,
-                  color: AppTheme.primary,
+                  color: Color(0xFFA7F3D0),
                 ),
               ],
             ),

@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import '../core/constants/app_constants.dart';
 import '../models/user_model.dart';
 
 class LocalStorageService {
-  static const String _userFileName = 'vaishnavi_user_profile.json';
-  static const String _accountsFileName = 'vaishnavi_registered_accounts.json';
+  static const String _userFileName = AppStorageKeys.userProfile;
+  static const String _accountsFileName = AppStorageKeys.accounts;
 
   /// Resolves the persistent application storage file
   static Future<File?> _getFile(String fileName) async {

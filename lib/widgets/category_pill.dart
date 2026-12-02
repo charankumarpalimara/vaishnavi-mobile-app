@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/category_item.dart';
 import '../theme/app_theme.dart';
+import 'app_network_image.dart';
 
 class CategoryPill extends StatelessWidget {
   final CategoryItem category;
@@ -102,20 +103,25 @@ class CategoryPill extends StatelessWidget {
                           ],
                   ),
                   child: ClipOval(
-                    child: category.imageUrl != null
-                        ? Image.network(
-                            category.imageUrl!,
+                    child:
+                        (category.imageUrl != null &&
+                            category.imageUrl!.trim().isNotEmpty)
+                        ? AppNetworkImage(
+                            imageUrl: category.imageUrl!,
                             width: 53,
                             height: 53,
+                            memCacheWidth: 150,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                _buildFallbackIcon(category.iconKey, isSelected),
+                            errorWidget: _buildFallbackIcon(
+                              category.iconKey,
+                              isSelected,
+                            ),
                           )
                         : _buildFallbackIcon(category.iconKey, isSelected),
                   ),
                 ),
                 // Micro Badge overlay (e.g. Specialist, Trending, Save 30%)
-                if (category.badge != null)
+                if (category.badge != null && category.badge!.trim().isNotEmpty)
                   Positioned(
                     bottom: -3,
                     left: 0,

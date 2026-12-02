@@ -1,21 +1,25 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../services/auth_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/banner_item.dart';
+import '../providers/banners_provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/url_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_network_image.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   final VoidCallback? onLoginSuccess;
   final VoidCallback? onBrowseAsGuest;
 
   const LoginScreen({super.key, this.onLoginSuccess, this.onBrowseAsGuest});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _signInFormKey = GlobalKey<FormState>();
   final _registerFormKey = GlobalKey<FormState>();
 
@@ -37,37 +41,24 @@ class _LoginScreenState extends State<LoginScreen> {
   late final PageController _bannerController;
   int _currentBannerIndex = 0;
   Timer? _bannerTimer;
+  int _lastBannerCount = 0;
 
   bool _isLoading = false;
   String? _errorMessage;
-
-  final List<Map<String, dynamic>> _loginBanners = [
-    {'image': 'assets/images/hero_glow_offer.png', 'isAsset': true},
-    {'image': 'assets/images/hero_spa_relax.png', 'isAsset': true},
-    {
-      'image':
-          'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80',
-      'isAsset': false,
-    },
-    {
-      'image':
-          'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80',
-      'isAsset': false,
-    },
-  ];
 
   @override
   void initState() {
     super.initState();
     _bannerController = PageController();
-    _startBannerTimer();
+    Future.microtask(() => ref.invalidate(authBannersProvider));
   }
 
-  void _startBannerTimer() {
+  void _startBannerTimer(int count) {
     _bannerTimer?.cancel();
+    if (count <= 1) return;
     _bannerTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
       if (!mounted) return;
-      final nextIndex = (_currentBannerIndex + 1) % _loginBanners.length;
+      final nextIndex = (_currentBannerIndex + 1) % count;
       _bannerController.animateToPage(
         nextIndex,
         duration: const Duration(milliseconds: 450),
@@ -92,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Handles Sign In with Email or Phone Number + Password
   Future<void> _handleSignIn({bool isDemo = false}) async {
+    if (_isLoading) return;
     setState(() => _errorMessage = null);
 
     if (isDemo) {
@@ -106,26 +98,48 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await AuthService.instance.signIn(
+      await ref.read(authProvider.notifier).signIn(
         identifier: _identifierController.text.trim(),
         password: _signInPasswordController.text.trim(),
       );
 
       if (mounted) {
-        final user = AuthService.instance.currentUser;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primary,
-            content: Text(
-              'Welcome back, ${user != null && user.name.isNotEmpty ? user.name : "Valued Customer"}!',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w400,
+        final user = ref.read(currentUserProvider);
+        final displayName =
+            user != null && user.name.isNotEmpty ? user.name : 'Valued Customer';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              duration: const Duration(seconds: 2),
+              backgroundColor: AppTheme.success,
+              content: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Successfully logged in! Welcome, $displayName.',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        );
-        widget.onLoginSuccess?.call();
+          );
+        if (widget.onLoginSuccess != null) {
+          widget.onLoginSuccess!();
+        } else {
+          Navigator.of(context).maybePop(true);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -142,6 +156,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Handles New Account Registration (Name, Phone, Email, Password, Address)
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     setState(() => _errorMessage = null);
 
     if (!_registerFormKey.currentState!.validate()) {
@@ -151,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await AuthService.instance.register(
+      await ref.read(authProvider.notifier).register(
         name: _regNameController.text.trim(),
         phone: _regPhoneController.text.trim(),
         email: _regEmailController.text.trim(),
@@ -172,7 +187,11 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         );
-        widget.onLoginSuccess?.call();
+        if (widget.onLoginSuccess != null) {
+          widget.onLoginSuccess!();
+        } else {
+          Navigator.of(context).maybePop(true);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -196,6 +215,17 @@ class _LoginScreenState extends State<LoginScreen> {
     final topPadding = MediaQuery.paddingOf(context).top;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
+    // Fetch active banners dynamically via Riverpod
+    final bannersAsync = ref.watch(authBannersProvider);
+    final banners = bannersAsync.value ?? <BannerItem>[];
+
+    if (_lastBannerCount != banners.length) {
+      _lastBannerCount = banners.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startBannerTimer(banners.length);
+      });
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(
@@ -209,41 +239,72 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Auto-scrolling PageView for banners
-                PageView.builder(
+                // Auto-scrolling PageView for dynamic banners
+                if (banners.isEmpty)
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          AppTheme.primary,
+                          AppTheme.primary.withValues(alpha: 0.8),
+                        ],
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: bannersAsync.isLoading
+                        ? const CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          )
+                        : const SizedBox.shrink(),
+                  )
+                else
+                  PageView.builder(
                   controller: _bannerController,
                   onPageChanged: (index) {
                     setState(() => _currentBannerIndex = index);
                   },
-                  itemCount: _loginBanners.length,
+                  itemCount: banners.length,
                   itemBuilder: (context, index) {
-                    final banner = _loginBanners[index];
-                    final isAsset = banner['isAsset'] as bool;
-                    final imagePath = banner['image'] as String;
+                    final banner = banners[index];
 
                     return Stack(
                       fit: StackFit.expand,
                       children: [
                         // Background image
-                        isAsset
+                        banner.isAsset
                             ? Image.asset(
-                                imagePath,
+                                banner.imageUrl,
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity,
                               )
-                            : Image.network(
-                                imagePath,
+                            : AppNetworkImage(
+                                imageUrl: banner.imageUrl,
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity,
-                                errorBuilder: (_, __, ___) => Container(
-                                  color: AppTheme.primaryLight,
+                                memCacheWidth: 900,
+                                placeholder: Container(
+                                  color: AppTheme.primary.withValues(alpha: 0.85),
                                   alignment: Alignment.center,
-                                  child: const Icon(
-                                    Icons.spa_outlined,
-                                    color: AppTheme.primary,
-                                    size: 48,
+                                  child: const CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                errorWidget: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        AppTheme.primary,
+                                        AppTheme.primary.withValues(alpha: 0.78),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -255,9 +316,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                Colors.black.withValues(alpha: 0.40),
+                                Colors.black.withValues(alpha: 0.38),
                                 Colors.transparent,
-                                Colors.black.withValues(alpha: 0.20),
+                                Colors.black.withValues(alpha: 0.65),
                               ],
                               stops: const [0.0, 0.45, 1.0],
                             ),
@@ -296,19 +357,114 @@ class _LoginScreenState extends State<LoginScreen> {
                                     fit: BoxFit.contain,
                                   ),
                                 ),
-                                const SizedBox(width: 7),
-                                const Text(
-                                  'VAISHNAVI BEAUTY',
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Close / Back button if screen was pushed
+                        if (Navigator.canPop(context))
+                          Positioned(
+                            top: topPadding + 10,
+                            right: 16,
+                            child: GestureDetector(
+                              onTap: () => Navigator.pop(context),
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.95),
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.22),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // Dynamic Banner Content (Badge, Title, Subtitle)
+                        Positioned(
+                          bottom: 22,
+                          left: 16,
+                          right: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (banner.badge != null &&
+                                  banner.badge!.isNotEmpty)
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 5),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.goldAccent,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    banner.badge!,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.black87,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                ),
+                              if (banner.title.isNotEmpty)
+                                Text(
+                                  banner.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                    fontFamily: 'serif',
+                                    height: 1.25,
+                                    shadows: [
+                                      Shadow(
+                                        color: Colors.black54,
+                                        blurRadius: 6,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (banner.subtitle != null &&
+                                  banner.subtitle!.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  banner.subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppTheme.primary,
-                                    letterSpacing: 0.9,
-                                    fontFamily: 'serif',
+                                    fontWeight: FontWeight.w400,
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    shadows: const [
+                                      Shadow(
+                                        color: Colors.black54,
+                                        blurRadius: 4,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
                         ),
                       ],
@@ -389,7 +545,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   right: 0,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(_loginBanners.length, (index) {
+                    children: List.generate(banners.length, (index) {
                       final isActive = _currentBannerIndex == index;
                       return GestureDetector(
                         onTap: () {
@@ -399,7 +555,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             duration: const Duration(milliseconds: 300),
                             curve: Curves.easeInOut,
                           );
-                          _startBannerTimer();
+                          _startBannerTimer(banners.length);
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 250),
@@ -836,7 +992,28 @@ class _LoginScreenState extends State<LoginScreen> {
             },
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _isLoading ? null : _showForgotPasswordSheet,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Forgot Password?',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.primary,
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
 
           // Sign In Submit Button
           SizedBox(
@@ -845,26 +1022,47 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _isLoading ? null : () => _handleSignIn(),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 13),
+                disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.72),
+                disabledForegroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: _isLoading
+                    ? const Row(
+                        key: ValueKey('signin_loading'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Signing in...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const Text(
+                        'Sign In to Account',
+                        key: ValueKey('signin_idle'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    )
-                  : const Text(
-                      'Sign In to Account',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+              ),
             ),
           ),
 
@@ -1224,26 +1422,47 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _isLoading ? null : () => _handleRegister(),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 13),
+                disabledBackgroundColor: AppTheme.primary.withValues(alpha: 0.72),
+                disabledForegroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: _isLoading
+                    ? const Row(
+                        key: ValueKey('register_loading'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Text(
+                            'Creating account...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const Text(
+                        'Create Account & Continue',
+                        key: ValueKey('register_idle'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    )
-                  : const Text(
-                      'Create Account & Continue',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+              ),
             ),
           ),
 
@@ -1280,6 +1499,400 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showForgotPasswordSheet() async {
+    final resetIdentifier = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _ForgotPasswordSheet(
+        initialIdentifier: _identifierController.text.trim(),
+      ),
+    );
+
+    if (!mounted || resetIdentifier == null) return;
+
+    setState(() {
+      _identifierController.text = resetIdentifier;
+      _signInPasswordController.clear();
+      _errorMessage = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Password reset successfully. Please sign in with your new password.',
+        ),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+}
+
+class _ForgotPasswordSheet extends ConsumerStatefulWidget {
+  final String initialIdentifier;
+
+  const _ForgotPasswordSheet({required this.initialIdentifier});
+
+  @override
+  ConsumerState<_ForgotPasswordSheet> createState() =>
+      _ForgotPasswordSheetState();
+}
+
+class _ForgotPasswordSheetState extends ConsumerState<_ForgotPasswordSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _identifierCtrl;
+  final _otpCtrl = TextEditingController();
+  final _newPassCtrl = TextEditingController();
+  final _confirmPassCtrl = TextEditingController();
+
+  bool _otpSent = false;
+  bool _isSubmitting = false;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  String? _sheetError;
+  String? _maskedPhone;
+  String? _devOtp;
+
+  @override
+  void initState() {
+    super.initState();
+    _identifierCtrl = TextEditingController(text: widget.initialIdentifier);
+  }
+
+  @override
+  void dispose() {
+    _identifierCtrl.dispose();
+    _otpCtrl.dispose();
+    _newPassCtrl.dispose();
+    _confirmPassCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendOtp() async {
+    final id = _identifierCtrl.text.trim();
+    if (id.isEmpty) {
+      setState(() {
+        _sheetError = 'Please enter your email address or mobile number.';
+      });
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+      _sheetError = null;
+    });
+    try {
+      final data = await ref
+          .read(authProvider.notifier)
+          .requestPasswordResetOtp(id);
+      if (!mounted) return;
+      setState(() {
+        _otpSent = true;
+        _maskedPhone = data['maskedPhone']?.toString();
+        _devOtp = data['devOtp']?.toString();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sheetError = e.toString().replaceAll('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _submitReset() async {
+    if (!_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+      _sheetError = null;
+    });
+    try {
+      final id = _identifierCtrl.text.trim();
+      await ref.read(authProvider.notifier).resetPassword(
+        identifier: id,
+        otp: _otpCtrl.text.trim(),
+        newPassword: _newPassCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      Navigator.of(context).pop(id);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sheetError = e.toString().replaceAll('Exception: ', '');
+        _isSubmitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Forgot Password',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              Text(
+                _otpSent
+                    ? 'Enter the 6-digit OTP${_maskedPhone != null ? ' for $_maskedPhone' : ''} and choose a new password.'
+                    : 'Enter your registered email address or 10-digit mobile number to receive a reset OTP.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (_sheetError != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Text(
+                    _sheetError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.red.shade800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_otpSent && _devOtp != null && _devOtp!.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTheme.primary.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.info_outline,
+                        size: 16,
+                        color: AppTheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Test OTP: $_devOtp (valid for 10 mins)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextFormField(
+                controller: _identifierCtrl,
+                enabled: !_otpSent && !_isSubmitting,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  labelText: 'Email or Mobile Number',
+                  hintText: 'e.g. 9876543210 or name@example.com',
+                  prefixIcon: const Icon(Icons.person_outline, size: 18),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              if (_otpSent) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _otpCtrl,
+                  enabled: !_isSubmitting,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: '6-Digit OTP',
+                    hintText: 'Enter 6-digit OTP',
+                    counterText: '',
+                    prefixIcon: const Icon(
+                      Icons.verified_user_outlined,
+                      size: 18,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().length != 6) {
+                      return 'Please enter the 6-digit OTP';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _newPassCtrl,
+                  enabled: !_isSubmitting,
+                  obscureText: _obscureNew,
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    hintText: 'Minimum 6 characters',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureNew
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscureNew = !_obscureNew),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().length < 6) {
+                      return 'Password must be at least 6 characters';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _confirmPassCtrl,
+                  enabled: !_isSubmitting,
+                  obscureText: _obscureConfirm,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New Password',
+                    hintText: 'Re-enter new password',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureConfirm
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscureConfirm = !_obscureConfirm),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim() != _newPassCtrl.text.trim()) {
+                      return 'Passwords do not match';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => setState(() {
+                                _otpSent = false;
+                                _sheetError = null;
+                                _otpCtrl.clear();
+                              }),
+                      child: const Text('Change Email/Phone'),
+                    ),
+                    TextButton(
+                      onPressed: _isSubmitting ? null : _sendOtp,
+                      child: const Text('Resend OTP'),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting
+                      ? null
+                      : (_otpSent ? _submitReset : _sendOtp),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(_otpSent ? 'Reset Password' : 'Send Reset OTP'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

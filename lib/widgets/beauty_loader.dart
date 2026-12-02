@@ -15,6 +15,7 @@ class BeautyLoader extends StatefulWidget {
   final bool isCompact;
   final Color? primaryColor;
   final Color? accentColor;
+  final EdgeInsetsGeometry? padding;
 
   const BeautyLoader({
     super.key,
@@ -24,6 +25,7 @@ class BeautyLoader extends StatefulWidget {
     this.isCompact = false,
     this.primaryColor,
     this.accentColor,
+    this.padding,
   });
 
   /// Compact horizontal loader suitable for pull-to-refresh top banners & cards
@@ -34,6 +36,7 @@ class BeautyLoader extends StatefulWidget {
     this.subMessage,
     this.primaryColor,
     this.accentColor,
+    this.padding,
   }) : isCompact = true;
 
   @override
@@ -123,7 +126,8 @@ class _BeautyLoaderState extends State<BeautyLoader>
     // Full-size vertical beauty loader
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: widget.padding ??
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

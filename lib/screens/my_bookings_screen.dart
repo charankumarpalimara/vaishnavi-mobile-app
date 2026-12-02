@@ -1,48 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/booking_item.dart';
+import '../providers/bookings_provider.dart';
+import '../providers/navigation_provider.dart';
 import '../services/url_service.dart';
 import '../data/services_data.dart';
 import '../theme/app_theme.dart';
 import '../widgets/booking_card.dart';
 import '../widgets/beauty_loader.dart';
+import '../widgets/offline_placeholder.dart';
+import '../providers/connectivity_provider.dart';
 
-class MyBookingsScreen extends StatefulWidget {
-  final List<BookingItem> bookings;
-  final VoidCallback onBookNewTap;
+class MyBookingsScreen extends ConsumerStatefulWidget {
+  final List<BookingItem>? bookings;
+  final VoidCallback? onBookNewTap;
 
   const MyBookingsScreen({
     super.key,
-    required this.bookings,
-    required this.onBookNewTap,
+    this.bookings,
+    this.onBookNewTap,
   });
 
   @override
-  State<MyBookingsScreen> createState() => _MyBookingsScreenState();
+  ConsumerState<MyBookingsScreen> createState() => _MyBookingsScreenState();
 }
 
-class _MyBookingsScreenState extends State<MyBookingsScreen> {
+class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   // 'upcoming' by default, or 'all' if no upcoming
   String _activeFilter = 'upcoming';
 
   Future<void> _handleRefresh() async {
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (mounted) {
-      setState(() {});
-    }
+    await ref.read(bookingsProvider.notifier).refreshBookings();
   }
+
+  List<BookingItem> get _allBookings =>
+      widget.bookings ?? ref.watch(bookingsProvider);
 
   @override
   void initState() {
     super.initState();
-    final hasUpcoming = widget.bookings.any(
-      (b) =>
-          b.status == BookingStatus.pending ||
-          b.status == BookingStatus.confirmed,
-    );
-    _activeFilter = hasUpcoming ? 'upcoming' : 'all';
+    _activeFilter = 'all';
+    if (widget.bookings == null) {
+      Future.microtask(
+        () => ref.read(bookingsProvider.notifier).refreshBookings(),
+      );
+    }
   }
 
-  int get _upcomingCount => widget.bookings
+  void _onBookNew() {
+    if (widget.onBookNewTap != null) {
+      widget.onBookNewTap!();
+    } else {
+      ref.read(navigationProvider.notifier).navigateToServices();
+    }
+  }
+
+  int get _upcomingCount => _allBookings
       .where(
         (b) =>
             b.status == BookingStatus.pending ||
@@ -51,11 +64,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       .length;
 
   int get _completedCount =>
-      widget.bookings.where((b) => b.status == BookingStatus.completed).length;
+      _allBookings.where((b) => b.status == BookingStatus.completed).length;
 
   List<BookingItem> get _filteredBookings {
     if (_activeFilter == 'upcoming') {
-      return widget.bookings
+      return _allBookings
           .where(
             (b) =>
                 b.status == BookingStatus.pending ||
@@ -64,11 +77,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           .toList();
     }
     if (_activeFilter == 'completed') {
-      return widget.bookings
+      return _allBookings
           .where((b) => b.status == BookingStatus.completed)
           .toList();
     }
-    return widget.bookings;
+    return _allBookings;
   }
 
   @override
@@ -84,7 +97,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         title: const Text('My Appointments'),
         actions: [
           OutlinedButton.icon(
-            onPressed: widget.onBookNewTap,
+            onPressed: _onBookNew,
             icon: const Icon(Icons.add, size: 14, color: AppTheme.primary),
             label: const Text(
               'Book New',
@@ -119,24 +132,44 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                 child: _buildFilterSegmentedControl(),
               ),
 
-              // 2. Bookings List or Clean Empty State
+              // 2. Bookings List, Loading, or Clean Empty State
               Expanded(
                 child: BeautyRefreshIndicator(
                   onRefresh: _handleRefresh,
                   refreshMessage: 'Refreshing appointment schedule...',
-                  child: bookings.isEmpty
-                      ? SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 40),
-                            child: _buildEmptyState(),
+                  child: (ref.watch(bookingsLoadingProvider) &&
+                          bookings.isEmpty)
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppTheme.primary,
+                            strokeWidth: 2.2,
                           ),
                         )
-                      : ListView.separated(
+                      : bookings.isEmpty
+                          ? (ref.watch(isOfflineProvider)
+                              ? OfflinePlaceholder(
+                                  title: 'You are currently offline',
+                                  message:
+                                      'Connect to the internet to load your appointment history.',
+                                  onRetry: () => ref
+                                      .read(bookingsProvider.notifier)
+                                      .refreshBookings(),
+                                )
+                              : SingleChildScrollView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 40,
+                                    ),
+                                    child: _buildEmptyState(),
+                                  ),
+                                ))
+                          : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                           itemCount: bookings.length + 1,
-                          separatorBuilder: (_, __) =>
+                          separatorBuilder: (_, index) =>
                               const SizedBox(height: 12),
                           itemBuilder: (ctx, idx) {
                             // Support Helpline Footer at the end of the list
@@ -208,7 +241,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                 children: [
                   _buildTab('upcoming', 'Upcoming ($_upcomingCount)'),
                   _buildTab('completed', 'Done ($_completedCount)'),
-                  _buildTab('all', 'All (${widget.bookings.length})'),
+                  _buildTab('all', 'All (${_allBookings.length})'),
                 ],
               ),
             ],
@@ -260,7 +293,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       title = 'No Completed Appointments';
       desc =
           'Once your beauty service is completed, it will appear here in your service history.';
-    } else if (_activeFilter == 'all' && widget.bookings.isEmpty) {
+    } else if (_activeFilter == 'all' && _allBookings.isEmpty) {
       title = 'No Bookings Yet';
       desc =
           'Choose from our premium doorstep salon services and enjoy salon-grade pampering at your home.';
@@ -312,7 +345,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
-              onPressed: widget.onBookNewTap,
+              onPressed: _onBookNew,
               icon: const Icon(Icons.spa_outlined, size: 16),
               label: const Text(
                 'Explore Services & Book Now',

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'theme/app_theme.dart';
 import 'screens/splash_screen.dart';
 import 'services/auth_service.dart';
+import 'widgets/network_banner_overlay.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,7 +20,7 @@ void main() async {
     ),
   );
 
-  runApp(const VaishnaviBeautyApp());
+  runApp(const ProviderScope(child: VaishnaviBeautyApp()));
 }
 
 class VaishnaviBeautyApp extends StatelessWidget {
@@ -31,6 +33,9 @@ class VaishnaviBeautyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: const SplashScreen(),
+      builder: (context, child) {
+        return NetworkBannerOverlay(child: child ?? const SizedBox());
+      },
     );
   }
 }

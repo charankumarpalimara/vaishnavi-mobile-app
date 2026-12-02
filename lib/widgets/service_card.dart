@@ -4,6 +4,7 @@ import '../screens/booking_screen.dart';
 import '../screens/login_screen.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'app_network_image.dart';
 
 class ServiceCard extends StatelessWidget {
   final ServiceItem service;
@@ -25,7 +26,10 @@ class ServiceCard extends StatelessWidget {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => BookingScreen(initialService: service),
+            builder: (_) => BookingScreen(
+              serviceId: service.apiId,
+              initialService: service,
+            ),
           ),
         );
       }
@@ -33,22 +37,25 @@ class ServiceCard extends StatelessWidget {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => LoginScreen(
+          builder: (loginCtx) => LoginScreen(
             onLoginSuccess: () {
-              Navigator.pop(context);
+              Navigator.of(loginCtx).pop();
               if (onBookTap != null) {
                 onBookTap!();
               } else {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => BookingScreen(initialService: service),
+                    builder: (_) => BookingScreen(
+                      serviceId: service.apiId,
+                      initialService: service,
+                    ),
                   ),
                 );
               }
             },
             onBrowseAsGuest: () {
-              Navigator.pop(context);
+              Navigator.of(loginCtx).pop();
             },
           ),
         ),
@@ -71,31 +78,32 @@ class ServiceCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (service.imageUrl != null) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    service.imageUrl!,
-                    width: 76,
-                    height: 76,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryLight,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.spa,
-                        color: AppTheme.primary,
-                        size: 26,
-                      ),
-                    ),
-                  ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Builder(
+                  builder: (context) {
+                    final img = (service.image != null &&
+                            service.image!.trim().isNotEmpty)
+                        ? service.image!
+                        : (service.imageUrl != null &&
+                                service.imageUrl!.trim().isNotEmpty)
+                            ? service.imageUrl!
+                            : null;
+                    if (img != null) {
+                      return AppNetworkImage(
+                        imageUrl: img,
+                        width: 76,
+                        height: 76,
+                        memCacheWidth: 220,
+                        fit: BoxFit.cover,
+                        errorWidget: _buildFallbackThumbnail(),
+                      );
+                    }
+                    return _buildFallbackThumbnail();
+                  },
                 ),
-                const SizedBox(width: 12),
-              ],
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +145,9 @@ class ServiceCard extends StatelessWidget {
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppTheme.goldAccent.withValues(alpha: 0.6),
+                                color: AppTheme.goldAccent.withValues(
+                                  alpha: 0.6,
+                                ),
                                 width: 0.8,
                               ),
                             ),
@@ -192,7 +202,11 @@ class ServiceCard extends StatelessWidget {
           // Meta Row: Duration & Rating
           Row(
             children: [
-              const Icon(Icons.access_time, size: 12.5, color: AppTheme.textMuted),
+              const Icon(
+                Icons.access_time,
+                size: 12.5,
+                color: AppTheme.textMuted,
+              ),
               const SizedBox(width: 3),
               Text(
                 '${service.durationMinutes}m',
@@ -344,5 +358,20 @@ class ServiceCard extends StatelessWidget {
       ),
     );
   }
-}
 
+  Widget _buildFallbackThumbnail() {
+    return Container(
+      width: 76,
+      height: 76,
+      decoration: BoxDecoration(
+        color: AppTheme.primaryLight,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(
+        Icons.spa_rounded,
+        color: AppTheme.primary,
+        size: 26,
+      ),
+    );
+  }
+}

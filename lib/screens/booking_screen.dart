@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -435,8 +436,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     try {
       // Save booking via backend API & update Riverpod state
-      final createdBooking =
-          await ref.read(bookingsProvider.notifier).addBooking(newBooking);
+      final createdBooking = await ref
+          .read(bookingsProvider.notifier)
+          .addBooking(newBooking);
       bookingId = createdBooking.id;
 
       if (!mounted) return;
@@ -447,19 +449,6 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
       ref.read(navigationProvider.notifier).navigateToBookings();
       widget.onBookingCreated?.call(createdBooking);
-
-      // Prepare & launch WhatsApp message
-      final msg = UrlService.generateBookingWhatsAppMessage(
-        serviceTitle: _selectedService.title,
-        date: dateFormatted,
-        timeSlot: _selectedSlot,
-        clientName: name,
-        phone: phone,
-        address: _isDoorstep ? address : BusinessInfo.address,
-        isDoorstep: _isDoorstep,
-        notes: notes.isNotEmpty ? notes : null,
-      );
-      UrlService.openWhatsApp(message: msg);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -478,115 +467,26 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     if (!mounted) return;
 
-    // Show Confirmation Dialog
-    showDialog(
+    // Show Celebration Blast Confirmation Dialog
+    HapticFeedback.mediumImpact();
+    showGeneralDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: const BoxDecoration(
-                color: AppTheme.successLight,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check, color: AppTheme.success, size: 20),
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              'Booking Requested!',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textPrimary,
-                fontFamily: 'serif',
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryLight,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                'ID: $bookingId',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Lead Artist Anusha has received your request for "${_selectedService.title}" on $dateFormatted at $_selectedSlot.',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w400,
-                color: AppTheme.textSecondary,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.goldLight,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: AppTheme.goldAccent.withValues(alpha: 0.35),
-                ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.chat_bubble_outline,
-                    size: 15,
-                    color: Color(0xFF8A6517),
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'WhatsApp has opened with your details for instant slot confirmation.',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0xFF8A6517),
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-            },
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            ),
-            child: const Text(
-              'Back to Services',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
-      ),
+      barrierLabel: 'Booking Successful',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (ctx, animation, secondaryAnimation) {
+        return _BookingSuccessBlastDialog(
+          bookingId: bookingId,
+          serviceTitle: _selectedService.title,
+          dateFormatted: dateFormatted,
+          selectedSlot: _selectedSlot,
+          onDone: () {
+            Navigator.pop(ctx);
+            Navigator.pop(context);
+          },
+        );
+      },
     );
   }
 
@@ -752,7 +652,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: _isSubmittingBooking ? null : _handleConfirmBooking,
+                  onPressed: _isSubmittingBooking
+                      ? null
+                      : _handleConfirmBooking,
                   icon: _isSubmittingBooking
                       ? const SizedBox(
                           width: 16,
@@ -762,9 +664,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.chat_bubble_outline, size: 16),
+                      : const Icon(Icons.event_available_outlined, size: 17),
                   label: Text(
-                    _isSubmittingBooking ? 'Booking...' : 'Book via WhatsApp',
+                    _isSubmittingBooking ? 'Booking...' : 'Confirm Booking',
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,
@@ -962,50 +864,50 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               ),
             ],
           ),
-          if (_selectedService.description.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              _selectedService.description,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSecondary,
-                height: 1.4,
-              ),
-            ),
-          ],
-          if (_selectedService.inclusions.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Divider(height: 1, color: AppTheme.border),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 5,
-              children: _selectedService.inclusions
-                  .map(
-                    (inc) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.check_circle_outline,
-                          size: 13,
-                          color: AppTheme.success,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            inc,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
+          // if (_selectedService.description.isNotEmpty) ...[
+          //   const SizedBox(height: 10),
+          //   Text(
+          //     _selectedService.description,
+          //     style: const TextStyle(
+          //       fontSize: 12,
+          //       color: AppTheme.textSecondary,
+          //       height: 1.4,
+          //     ),
+          //   ),
+          // ],
+          // if (_selectedService.inclusions.isNotEmpty) ...[
+          //   const SizedBox(height: 8),
+          //   const Divider(height: 1, color: AppTheme.border),
+          //   const SizedBox(height: 8),
+          //   Wrap(
+          //     spacing: 10,
+          //     runSpacing: 5,
+          //     children: _selectedService.inclusions
+          //         .map(
+          //           (inc) => Row(
+          //             mainAxisSize: MainAxisSize.min,
+          //             children: [
+          //               const Icon(
+          //                 Icons.check_circle_outline,
+          //                 size: 13,
+          //                 color: AppTheme.success,
+          //               ),
+          //               const SizedBox(width: 4),
+          //               Flexible(
+          //                 child: Text(
+          //                   inc,
+          //                   style: const TextStyle(
+          //                     fontSize: 11.5,
+          //                     color: AppTheme.textPrimary,
+          //                   ),
+          //                 ),
+          //               ),
+          //             ],
+          //           ),
+          //         )
+          //         .toList(),
+          //   ),
+          // ],
         ],
       ),
     );
@@ -1489,8 +1391,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             color: isSelected
                                 ? Colors.white
                                 : isDateUnavailable
-                                    ? AppTheme.textMuted
-                                    : AppTheme.textPrimary,
+                                ? AppTheme.textMuted
+                                : AppTheme.textPrimary,
                           ),
                         ),
                       ],
@@ -1531,8 +1433,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           // Dynamic Time Slots from /api/slots/availability
           Builder(
             builder: (context) {
-              final selectedKey =
-                  DateFormat('yyyy-MM-dd').format(_selectedDate);
+              final selectedKey = DateFormat(
+                'yyyy-MM-dd',
+              ).format(_selectedDate);
               final dayInfo = _availabilityByDate[selectedKey];
 
               if (_isLoadingSlots && dayInfo == null) {
@@ -1582,8 +1485,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   child: Text(
                     dayInfo.isBlocked
                         ? (dayInfo.blockReason?.isNotEmpty == true
-                            ? 'Unavailable: ${dayInfo.blockReason}'
-                            : 'This date is blocked for bookings.')
+                              ? 'Unavailable: ${dayInfo.blockReason}'
+                              : 'This date is blocked for bookings.')
                         : 'Salon is closed on ${dayInfo.dayOfWeek}.',
                     style: const TextStyle(
                       fontSize: 11.5,
@@ -1603,8 +1506,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
                   return GestureDetector(
                     onTap: canSelect
-                        ? () =>
-                            setState(() => _selectedSlot = slot.timeRange)
+                        ? () => setState(() => _selectedSlot = slot.timeRange)
                         : null,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
@@ -1616,15 +1518,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         color: !canSelect
                             ? const Color(0xFFF3F4F6)
                             : isSelected
-                                ? AppTheme.primary
-                                : const Color(0xFFFAFAF9),
+                            ? AppTheme.primary
+                            : const Color(0xFFFAFAF9),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: !canSelect
                               ? AppTheme.border
                               : isSelected
-                                  ? AppTheme.primary
-                                  : AppTheme.border,
+                              ? AppTheme.primary
+                              : AppTheme.border,
                           width: isSelected ? 1.2 : 0.8,
                         ),
                       ),
@@ -1635,14 +1537,14 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             !canSelect
                                 ? Icons.block
                                 : isSelected
-                                    ? Icons.check
-                                    : Icons.access_time,
+                                ? Icons.check
+                                : Icons.access_time,
                             size: 11,
                             color: !canSelect
                                 ? AppTheme.textMuted
                                 : isSelected
-                                    ? Colors.white
-                                    : AppTheme.textMuted,
+                                ? Colors.white
+                                : AppTheme.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -1655,8 +1557,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                               color: !canSelect
                                   ? AppTheme.textMuted
                                   : isSelected
-                                      ? Colors.white
-                                      : AppTheme.textPrimary,
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
                               decoration: !canSelect
                                   ? TextDecoration.lineThrough
                                   : null,
@@ -2170,5 +2072,326 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         ],
       ),
     );
+  }
+}
+
+class _BookingSuccessBlastDialog extends StatefulWidget {
+  final String bookingId;
+  final String serviceTitle;
+  final String dateFormatted;
+  final String selectedSlot;
+  final VoidCallback onDone;
+
+  const _BookingSuccessBlastDialog({
+    required this.bookingId,
+    required this.serviceTitle,
+    required this.dateFormatted,
+    required this.selectedSlot,
+    required this.onDone,
+  });
+
+  @override
+  State<_BookingSuccessBlastDialog> createState() =>
+      _BookingSuccessBlastDialogState();
+}
+
+class _BookingSuccessBlastDialogState extends State<_BookingSuccessBlastDialog>
+    with TickerProviderStateMixin {
+  late final AnimationController _cardController;
+  late final AnimationController _blastController;
+  late final Animation<double> _cardScale;
+  late final Animation<double> _cardOpacity;
+  late final List<_BlastParticle> _particles;
+
+  @override
+  void initState() {
+    super.initState();
+    _cardController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _cardScale = CurvedAnimation(
+      parent: _cardController,
+      curve: Curves.easeOutBack,
+    );
+    _cardOpacity = CurvedAnimation(
+      parent: _cardController,
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+    );
+
+    _blastController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+
+    final rng = math.Random(42);
+    const palette = [
+      AppTheme.primary,
+      AppTheme.goldAccent,
+      AppTheme.success,
+      Color(0xFFE91E63),
+      Color(0xFFFF9800),
+      Color(0xFF9C27B0),
+    ];
+
+    _particles = List.generate(56, (i) {
+      final angle = (i / 56) * math.pi * 2 + (rng.nextDouble() - 0.5) * 0.28;
+      final speed = 130.0 + rng.nextDouble() * 230.0;
+      return _BlastParticle(
+        angle: angle,
+        speed: speed,
+        size: 5.0 + rng.nextDouble() * 6.0,
+        rotationSpeed: (rng.nextDouble() - 0.5) * 10.0,
+        color: palette[i % palette.length],
+        isCircle: i % 3 == 0,
+      );
+    });
+
+    _cardController.forward();
+    _blastController.forward();
+  }
+
+  @override
+  void dispose() {
+    _cardController.dispose();
+    _blastController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // Full-screen radial confetti & shockwave blast
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _blastController,
+              builder: (context, _) {
+                return CustomPaint(
+                  painter: _ConfettiBlastPainter(
+                    progress: _blastController.value,
+                    particles: _particles,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+
+        // Pop-in Booking Success Dialog
+        FadeTransition(
+          opacity: _cardOpacity,
+          child: ScaleTransition(
+            scale: _cardScale,
+            child: AlertDialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: Row(
+                children: [
+                  ScaleTransition(
+                    scale: _cardScale,
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.successLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        color: AppTheme.success,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Booking Successful!',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                        fontFamily: 'serif',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryLight,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      'ID: ${widget.bookingId}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Your booking for "${widget.serviceTitle}" on ${widget.dateFormatted} at ${widget.selectedSlot} has been placed successfully.',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
+                      color: AppTheme.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.successLight,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.success.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.event_available_outlined,
+                          size: 16,
+                          color: AppTheme.success,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Your appointment is saved. You can track or manage it anytime in My Bookings.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w400,
+                              color: AppTheme.success,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                ElevatedButton(
+                  onPressed: widget.onDone,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: const Text(
+                    'Back to Services',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BlastParticle {
+  final double angle;
+  final double speed;
+  final double size;
+  final double rotationSpeed;
+  final Color color;
+  final bool isCircle;
+
+  const _BlastParticle({
+    required this.angle,
+    required this.speed,
+    required this.size,
+    required this.rotationSpeed,
+    required this.color,
+    required this.isCircle,
+  });
+}
+
+class _ConfettiBlastPainter extends CustomPainter {
+  final double progress;
+  final List<_BlastParticle> particles;
+
+  _ConfettiBlastPainter({
+    required this.progress,
+    required this.particles,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+
+    final center = Offset(size.width / 2, size.height / 2);
+
+    // Expanding shockwave ring
+    if (progress < 0.45) {
+      final ringT = progress / 0.45;
+      final ringPaint = Paint()
+        ..color = AppTheme.goldAccent.withValues(alpha: (1 - ringT) * 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0 * (1 - ringT) + 1.0;
+      canvas.drawCircle(center, 40 + ringT * 190, ringPaint);
+    }
+
+    // Radial confetti burst with gentle gravity & fade
+    final eased = Curves.easeOutCubic.transform(progress);
+    final fade = progress > 0.65 ? 1.0 - ((progress - 0.65) / 0.35) : 1.0;
+
+    for (final p in particles) {
+      final distance = p.speed * eased;
+      final gravityY = 140.0 * progress * progress;
+      final dx = center.dx + math.cos(p.angle) * distance;
+      final dy = center.dy + math.sin(p.angle) * distance + gravityY;
+
+      final paint = Paint()
+        ..color = p.color.withValues(alpha: fade.clamp(0.0, 1.0));
+
+      canvas.save();
+      canvas.translate(dx, dy);
+      canvas.rotate(p.rotationSpeed * progress);
+
+      if (p.isCircle) {
+        canvas.drawCircle(Offset.zero, p.size * 0.45, paint);
+      } else {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: p.size,
+              height: p.size * 0.55,
+            ),
+            const Radius.circular(1.5),
+          ),
+          paint,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiBlastPainter oldDelegate) {
+    return oldDelegate.progress != progress;
   }
 }

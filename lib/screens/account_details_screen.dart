@@ -422,7 +422,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                     fontSize: 16.5,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
-                    fontFamily: 'serif',
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -585,7 +584,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w600,
-            fontFamily: 'serif',
           ),
         ),
         content: const Text(
@@ -635,7 +633,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w600,
-              fontFamily: 'serif',
             ),
           ),
         ),
@@ -663,7 +660,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
-                    fontFamily: 'serif',
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -722,7 +718,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
             fontSize: 17.5,
             fontWeight: FontWeight.w600,
             color: AppTheme.textPrimary,
-            fontFamily: 'serif',
           ),
         ),
         actions: [
@@ -1177,7 +1172,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                                       fontSize: 26,
                                       fontWeight: FontWeight.w600,
                                       color: AppTheme.primary,
-                                      fontFamily: 'serif',
                                     ),
                                   ),
                             ),
@@ -1188,7 +1182,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                               fontSize: 26,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.primary,
-                              fontFamily: 'serif',
                             ),
                           ),
                   ),
@@ -1228,7 +1221,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                               fontSize: 17,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.textPrimary,
-                              fontFamily: 'serif',
                             ),
                           ),
                         ),
@@ -1306,7 +1298,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                     'Client ID: ${user.id}',
                     style: const TextStyle(
                       fontSize: 11.5,
-                      fontFamily: 'monospace',
                       color: AppTheme.textSecondary,
                     ),
                   ),
@@ -1417,7 +1408,6 @@ class _AccountDetailsScreenState extends ConsumerState<AccountDetailsScreen> {
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
-                        fontFamily: 'serif',
                       ),
                     ),
                     const SizedBox(height: 2),

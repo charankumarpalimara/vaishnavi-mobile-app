@@ -204,6 +204,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           Builder(
             builder: (context) {
               final categories = ref.watch(categoriesProvider);
+              if (categories.isEmpty) return const SizedBox.shrink();
               return SizedBox(
                 height: 98,
                 child: ListView.separated(
@@ -289,6 +290,75 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                             'Fetching real-time salon & bridal services',
                       ),
                     )
+                  : (asyncServices.hasError && services.isEmpty)
+                  ? (ref.watch(isOfflineProvider)
+                        ? OfflinePlaceholder(
+                            onRetry: () {
+                              ref.invalidate(asyncCategoriesProvider);
+                              ref.invalidate(
+                                asyncCatalogServicesProvider((
+                                  categoryId: _selectedCategory,
+                                  search: _searchQuery,
+                                )),
+                              );
+                            },
+                          )
+                        : SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 48,
+                                horizontal: 24,
+                              ),
+                              child: Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 48,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    const Text(
+                                      'Unable to load services',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      asyncServices.error
+                                          .toString()
+                                          .replaceFirst('Exception: ', ''),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w400,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ElevatedButton.icon(
+                                      onPressed: () {
+                                        ref.invalidate(asyncCategoriesProvider);
+                                        ref.invalidate(
+                                          asyncCatalogServicesProvider((
+                                            categoryId: _selectedCategory,
+                                            search: _searchQuery,
+                                          )),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.refresh, size: 16),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ))
                   : services.isEmpty
                   ? (ref.watch(isOfflineProvider)
                       ? OfflinePlaceholder(

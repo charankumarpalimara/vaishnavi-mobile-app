@@ -1,11 +1,10 @@
 /// Centralized API Endpoints Configuration
 class ApiEndpoints {
   // Base URLs
-  static const String liveBaseUrl =
-      'https://vaishavi-beauty-services-backend.vercel.app';
+  static const String liveBaseUrl = 'https://api.yuktitechsolution.com';
   static const String localBaseUrl = 'http://localhost:5001';
   static const String localAndroidEmulatorUrl = 'http://10.0.2.2:5001';
-  static const String localLanUrl = 'http://192.168.1.67:5001';
+  static const String localLanUrl = 'http://192.168.1.42:5001';
 
   /// Active base URL
   /// - Use [liveBaseUrl] for production / phone on any Wi-Fi or mobile data

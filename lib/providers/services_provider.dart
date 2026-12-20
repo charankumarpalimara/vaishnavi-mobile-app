@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/services_repository.dart';
-import '../data/services_data.dart';
 import '../models/category_item.dart';
 import '../models/service_item.dart';
 
@@ -60,15 +59,15 @@ final servicesProvider = Provider<List<ServiceItem>>((ref) {
   return asyncServices.value ?? const [];
 });
 
-/// Reactive provider for categories (with resilient offline support)
+/// Reactive provider for categories (pure dynamic from API)
 final categoriesProvider = Provider<List<CategoryItem>>((ref) {
   final asyncCategories = ref.watch(asyncCategoriesProvider);
-  final list = asyncCategories.value ?? ServicesRepository.cachedCategories;
-  final effectiveList = list.isNotEmpty ? list : kCategories;
+  final list = asyncCategories.value ?? const <CategoryItem>[];
+  if (list.isEmpty) return const <CategoryItem>[];
 
   // Ensure "All Services" category is always present at index 0 for easy filtering
-  if (effectiveList.any((c) => c.id == 'all')) {
-    return effectiveList;
+  if (list.any((c) => c.id == 'all')) {
+    return list;
   }
 
   return [
@@ -80,7 +79,7 @@ final categoriesProvider = Provider<List<CategoryItem>>((ref) {
       imageUrl:
           'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=400&q=80',
     ),
-    ...effectiveList,
+    ...list,
   ];
 });
 

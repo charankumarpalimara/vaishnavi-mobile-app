@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "384520268942",
+    "project_id": "vaishnavi-beauty-services",
+    "storage_bucket": "vaishnavi-beauty-services.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:384520268942:android:71d7b081446c4090792ddf",
+        "android_client_info": {
+          "package_name": "com.vaishnavibeauty.vaishnavi_beauty"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhWHNopS-9ER8ZhvKRtmvozI1J6T0Yleo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

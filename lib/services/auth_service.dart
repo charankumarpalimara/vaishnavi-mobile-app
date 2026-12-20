@@ -3,6 +3,14 @@ import '../core/network/api_client.dart';
 import '../core/network/api_endpoints.dart';
 import '../models/user_model.dart';
 import 'local_storage_service.dart';
+import 'push_notification_service.dart';
+
+class _ServerAuthException implements Exception {
+  final String message;
+  const _ServerAuthException(this.message);
+  @override
+  String toString() => message;
+}
 
 class AuthService extends ChangeNotifier {
   static final AuthService instance = AuthService._internal();
@@ -120,7 +128,11 @@ class AuthService extends ChangeNotifier {
           notifyListeners();
           return true;
         } else {
-          throw Exception(response.message ?? 'Invalid administrator credentials.');
+          final msg = response.message ?? 'Invalid administrator credentials.';
+          if (response.statusCode != null) {
+            throw _ServerAuthException(msg);
+          }
+          throw Exception(msg);
         }
       } else {
         // Client / User login flow
@@ -209,19 +221,30 @@ class AuthService extends ChangeNotifier {
           await LocalStorageService.saveUser(_currentUser!);
           await LocalStorageService.saveRegisteredAccount(_currentUser!);
           await refreshProfile();
+          PushNotificationService.instance.syncTokenWithBackend();
           notifyListeners();
           return true;
         } else {
-          throw Exception(
-              response.message ?? 'Authentication failed. Please verify your details.');
+          final msg =
+              response.message ??
+              'Authentication failed. Please verify your details.';
+          if (response.statusCode != null) {
+            throw _ServerAuthException(msg);
+          }
+          throw Exception(msg);
         }
       }
     } catch (e) {
+      if (e is _ServerAuthException) {
+        rethrow;
+      }
       final errStr = e.toString();
       if (errStr.contains('credentials') ||
           errStr.contains('password') ||
           errStr.contains('Please enter') ||
           errStr.contains('Authentication failed') ||
+          errStr.contains('deactivated') ||
+          errStr.contains('No account found') ||
           errStr.contains('failed')) {
         rethrow;
       }
@@ -376,6 +399,7 @@ class AuthService extends ChangeNotifier {
     await LocalStorageService.saveRegisteredAccount(_currentUser!);
     await LocalStorageService.saveUser(_currentUser!);
     await refreshProfile();
+    PushNotificationService.instance.syncTokenWithBackend();
 
     notifyListeners();
     return true;
